@@ -45,6 +45,7 @@ LOG_RETENTION_DAYS = 90
 SEARCH_RESULT_CAP = 1000  # the runs list returns at most 1,000 results per query
 MIN_WINDOW = timedelta(minutes=10)
 COMMIT_FILES_PAGE_CAP = 300
+JOBS_PAGE_SIZE = 30
 INDEX_FIELDS = (
     "id", "run_number", "run_attempt", "workflow_id", "name", "path", "event",
     "head_branch", "head_sha", "status", "conclusion", "created_at", "updated_at",
@@ -187,7 +188,9 @@ def save_run_detail(
                     stats["attempts_missing"] += 1
                     continue
                 raise
-            attempt = {"attempt": n, "run": attempt_run, "jobs": list(gh.items(f"{base}/jobs", key="jobs"))}
+            # Smaller pages: listing 100 jobs of a big matrix run times out with 502s.
+            jobs = list(gh.items(f"{base}/jobs", {"per_page": JOBS_PAGE_SIZE}, key="jobs"))
+            attempt = {"attempt": n, "run": attempt_run, "jobs": jobs}
             write_json(path, attempt)
             stats["attempts_saved"] += 1
         if fetch_logs:
