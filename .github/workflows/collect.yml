@@ -1,0 +1,125 @@
+# Daily collection of CI runs and logs, archived to GitHub Releases.
+#
+# - data/raw/ (the working set) lives in the Actions cache between runs, so the
+#   collector skips everything it already has.
+# - Each run's new or changed files are packed into raw-<date>.tar.gz and uploaded
+#   to the release data-<YYYY-MM>. Release assets don't expire, unlike artifacts.
+# - Files untouched for 21 days are pruned from the working set (the collector
+#   only looks back 14), so the cache stays small. They remain in the archives.
+# - A line per repo is appended to data/collection_log.txt and committed. That
+#   is the run history, and it keeps the repo active so GitHub doesn't disable
+#   the schedule after 60 quiet days.
+#
+# Setup: add a repository secret COLLECT_TOKEN, a fine-grained personal access
+# token with read-only access to public repositories.
+
+name: collect
+
+on:
+  schedule:
+    - cron: "17 6 * * *"  # 06:17 UTC daily (off the hour, when runners are busiest)
+  workflow_dispatch:
+    inputs:
+      lookback_days:
+        description: "Days to re-list"
+        default: "14"
+
+permissions:
+  contents: write  # upload release assets, commit the status log
+  actions: write   # delete superseded caches
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -e .
+
+      - name: Restore working set
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+          restore-keys: raw-
+
+      - name: Mark start time
+        run: |
+          mkdir -p data/raw
+          touch "$RUNNER_TEMP/start"
+          sleep 1
+
+      - name: Collect
+        env:
+          GITHUB_TOKEN: ${{ secrets.COLLECT_TOKEN }}
+          LOOKBACK: ${{ inputs.lookback_days || '14' }}
+        run: |
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "::error::Add a COLLECT_TOKEN repository secret (fine-grained token, public read-only)."
+            exit 1
+          fi
+          python -m ci_triage.collect --lookback-days "$LOOKBACK" 2>&1 | tee "$RUNNER_TEMP/collect.txt"
+
+      - name: Archive new files to the monthly release
+        if: ${{ !cancelled() }}
+        run: |
+          stamp=$(date -u +%Y-%m-%dT%H%M)
+          tag="data-${stamp:0:7}"
+          asset="raw-${stamp}.tar.gz"
+          (cd data/raw && find . -type f -newer "$RUNNER_TEMP/start" | sort) > "$RUNNER_TEMP/new.txt"
+          count=$(wc -l < "$RUNNER_TEMP/new.txt")
+          echo "new or changed files: $count"
+          echo "NEW_FILES=$count" >> "$GITHUB_ENV"
+          [ "$count" -gt 0 ] || exit 0
+          tar -czf "$RUNNER_TEMP/$asset" -C data/raw -T "$RUNNER_TEMP/new.txt"
+          ls -lh "$RUNNER_TEMP/$asset"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --latest=false --title "Collected CI data ${stamp:0:7}" \
+              --notes "Daily archives from ci_triage.collect. Extract every raw-*.tar.gz, in name order, into data/raw/."
+          fi
+          gh release upload "$tag" "$RUNNER_TEMP/$asset"
+
+      - name: Prune old files from the working set
+        if: ${{ !cancelled() }}
+        run: |
+          find data/raw -type f -mtime +21 -delete
+          find data/raw -mindepth 1 -type d -empty -delete
+          du -sh data/raw
+
+      - name: Save working set
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw
+          key: raw-${{ github.run_id }}
+
+      - name: Delete superseded caches
+        if: ${{ !cancelled() }}
+        run: |
+          gh cache list --key raw- --limit 100 --json key --jq '.[].key' \
+            | grep -vx "raw-${{ github.run_id }}" \
+            | while read -r key; do gh cache delete "$key" || true; done
+
+      - name: Commit status log
+        if: ${{ !cancelled() }}
+        run: |
+          day=$(date -u +%F)
+          grep -E '^[^ ]+/[^ ]+: ' "$RUNNER_TEMP/collect.txt" | sed "s|^|$day |" >> data/collection_log.txt || true
+          echo "$day files_archived=${NEW_FILES:-0} result=${{ job.status }}" >> data/collection_log.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/collection_log.txt
+          git commit -m "Collection log for $day"
+          git pull --rebase
+          git push

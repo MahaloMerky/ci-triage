@@ -1,0 +1,9 @@
+# Collected runs and logs are large and re-creatable only until GitHub expires them:
+# back them up somewhere durable rather than committing them.
+data/raw/
+results/
+
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/

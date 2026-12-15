@@ -1,0 +1,7 @@
+# One owner/repo per line. Starter list: busy public repos that use GitHub Actions,
+# one or two per ecosystem (Python, JS, Go, Rust). Replace with your own picks.
+pytest-dev/pytest
+pydantic/pydantic
+vitejs/vite
+prometheus/prometheus
+tokio-rs/tokio
