@@ -2,7 +2,6 @@
 
 **When a CI build fails, is it a real bug or just noise?** This project sorts failed GitHub Actions runs into *flaky test*, *infrastructure*, *dependency* or *real bug*. Flaky and infrastructure failures are rerun automatically, and real bugs go to the author with a diagnosis. The main work is measuring whether the classifier's confidence can be trusted, and what each decision rule costs.
 
-> **Status:** 🚧 In progress. Every number in this README is a placeholder (`TBD`) until the evaluation runs are finished.
 
 ---
 
