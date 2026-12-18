@@ -16,3 +16,9 @@
 2026-12-17 prometheus/prometheus: attempts_saved=11, commits_saved=10, logs_saved=30, runs_detailed=230, runs_listed=3836
 2026-12-17 tokio-rs/tokio: runs_detailed=68, runs_listed=768
 2026-12-17 files_archived=442 result=success
+2026-12-18 pytest-dev/pytest: runs_detailed=17, runs_listed=290
+2026-12-18 pydantic/pydantic: attempts_saved=8, commits_saved=5, logs_saved=10, runs_detailed=122, runs_listed=854
+2026-12-18 vitejs/vite: attempts_saved=18, commits_saved=16, logs_saved=38, runs_detailed=279, runs_listed=2960
+2026-12-18 prometheus/prometheus: attempts_saved=22, commits_saved=18, logs_missing=1, logs_saved=34, runs_detailed=239, runs_listed=3771
+2026-12-18 tokio-rs/tokio: runs_detailed=63, runs_listed=795
+2026-12-18 files_archived=317 result=success
